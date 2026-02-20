@@ -26,6 +26,111 @@ export interface HistoryEntry {
 const changeLog: HistoryEntry[] = [];
 let historyId = 0;
 
+// ——— Bridge WebSocket (no main para evitar mixed content no iframe HTTPS) ———
+const BRIDGE_WS_URL = 'ws://localhost:8765';
+let bridgeSocket: WebSocket | null = null;
+const CONNECT_TIMEOUT_MS = 6000;
+
+function sendBridgeStatus(connected: boolean, text: string) {
+  figma.ui.postMessage({ type: 'bridge-status', connected, text });
+}
+
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+
+function connectBridge() {
+  if (bridgeSocket != null && bridgeSocket.readyState === WS_OPEN) {
+    bridgeSocket.close();
+    bridgeSocket = null;
+    sendBridgeStatus(false, 'Desconectado.');
+    return;
+  }
+  const WebSocketClass = (globalThis as any).WebSocket as typeof WebSocket;
+  if (typeof WebSocketClass !== 'function') {
+    sendBridgeStatus(false, 'WebSocket não disponível neste ambiente.');
+    return;
+  }
+  sendBridgeStatus(false, 'Conectando…');
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const ws = new WebSocketClass(BRIDGE_WS_URL);
+    bridgeSocket = ws;
+    timeoutId = setTimeout(() => {
+      if (ws.readyState === WS_CONNECTING) {
+        ws.close();
+        bridgeSocket = null;
+        sendBridgeStatus(false, 'Não conectou. Inicie o MCP antes: cd crialice-mcp && npm run start');
+      }
+      timeoutId = null;
+    }, CONNECT_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (timeoutId != null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      sendBridgeStatus(true, 'Conectado ao Cursor (MCP).');
+    };
+    ws.onclose = () => {
+      if (timeoutId != null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      bridgeSocket = null;
+      sendBridgeStatus(false, 'Desconectado. Clique para reconectar.');
+    };
+    ws.onerror = () => {
+      if (timeoutId != null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      sendBridgeStatus(false, 'Erro de conexão. O MCP está rodando na porta 8765?');
+    };
+    ws.onmessage = async (event: { data: string }) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (!data.id) return;
+        if (data.type === 'execute' && typeof data.code === 'string') {
+          try {
+            const fn = new Function('figma', `"use strict"; return (${data.code});`);
+            let result = fn(figma);
+            if (result && typeof (result as Promise<unknown>).then === 'function') {
+              result = await (result as Promise<unknown>);
+            }
+            ws.send(JSON.stringify({ type: 'result', id: data.id, result }));
+          } catch (e) {
+            const err = e instanceof Error ? e.message : String(e);
+            ws.send(JSON.stringify({ type: 'error', id: data.id, message: err }));
+          }
+          return;
+        }
+        if (data.type === 'run_command' && data.command) {
+          try {
+            const result = await runCommand({
+              command: data.command,
+              scope: (data.scope as Scope) || 'current-page'
+            });
+            ws.send(JSON.stringify({ type: 'result', id: data.id, result }));
+          } catch (e) {
+            const err = e instanceof Error ? e.message : String(e);
+            ws.send(JSON.stringify({ type: 'error', id: data.id, message: err }));
+          }
+        }
+      } catch (_) { /* ignore parse error */ }
+    };
+  } catch (e) {
+    bridgeSocket = null;
+    sendBridgeStatus(false, 'Erro: ' + (e instanceof Error ? e.message : String(e)));
+  }
+}
+
+function disconnectBridge() {
+  if (bridgeSocket != null) {
+    bridgeSocket.close();
+    bridgeSocket = null;
+  }
+  sendBridgeStatus(false, 'Desconectado.');
+}
+
 function pushHistory(action: string, details: string, scope?: string): void {
   const entry: HistoryEntry = {
     id: String(++historyId),
@@ -225,30 +330,13 @@ figma.ui.onmessage = async (msg: {
   command?: string;
   scope?: Scope;
 }) => {
-  // Bridge MCP: executar código no contexto do Figma (recebido via WebSocket na UI)
-  if (msg.type === 'bridge-execute' && msg.id != null && typeof msg.code === 'string') {
-    try {
-      const fn = new Function('figma', `"use strict"; return (${msg.code});`);
-      let result = fn(figma);
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        result = await (result as Promise<unknown>);
-      }
-      figma.ui.postMessage({ type: 'bridge-result', id: msg.id, result });
-    } catch (e) {
-      const err = e instanceof Error ? e.message : String(e);
-      figma.ui.postMessage({ type: 'bridge-error', id: msg.id, message: err });
-    }
+  // Bridge MCP: conectar/desconectar (WebSocket fica no main para evitar mixed content no iframe)
+  if (msg.type === 'bridge-connect') {
+    connectBridge();
     return;
   }
-  // Bridge MCP: rodar comando do plugin
-  if (msg.type === 'bridge-run_command' && msg.id != null && msg.command && msg.scope) {
-    try {
-      const result = await runCommand({ command: msg.command, scope: msg.scope });
-      figma.ui.postMessage({ type: 'bridge-result', id: msg.id, result });
-    } catch (e) {
-      const err = e instanceof Error ? e.message : String(e);
-      figma.ui.postMessage({ type: 'bridge-error', id: msg.id, message: err });
-    }
+  if (msg.type === 'bridge-disconnect') {
+    disconnectBridge();
     return;
   }
   if (msg.type === 'run' && msg.payload) {

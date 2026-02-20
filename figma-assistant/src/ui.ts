@@ -1,11 +1,9 @@
 /**
  * Crialice Assistant — UI (iframe).
  * Tabs: Comandos | Histórico | Protótipo.
- * Bridge WebSocket: conecta ao crialice-mcp para o Cursor enviar comandos ao Figma.
+ * Bridge: conexão WebSocket fica no código principal (code.ts) para evitar bloqueio
+ * de mixed content (iframe HTTPS não pode abrir ws://). A UI só pede conectar/desconectar.
  */
-
-const BRIDGE_WS_URL = 'ws://localhost:8765';
-let bridgeSocket: WebSocket | null = null;
 
 const commandSelect = document.getElementById('command') as HTMLSelectElement;
 const scopeSelect = document.getElementById('scope') as HTMLSelectElement;
@@ -106,8 +104,11 @@ function renderPrototypeResult(result: { created: string[]; altered: string[]; s
   prototypeResult.style.display = 'block';
 }
 
-// ——— Bridge Cursor MCP ———
+// ——— Bridge Cursor MCP (conexão no main; UI só envia pedidos e mostra status) ———
+let bridgeConnected = false;
+
 function setBridgeStatus(text: string, connected: boolean) {
+  bridgeConnected = connected;
   const el = document.getElementById('bridgeStatus');
   const btn = document.getElementById('bridgeConnect') as HTMLButtonElement;
   if (el) el.textContent = text;
@@ -117,67 +118,18 @@ function setBridgeStatus(text: string, connected: boolean) {
   }
 }
 
-const CONNECT_TIMEOUT_MS = 6000;
-
-function connectBridge() {
+function onBridgeConnectClick() {
   const btn = document.getElementById('bridgeConnect') as HTMLButtonElement;
-  if (bridgeSocket != null && bridgeSocket.readyState === WebSocket.OPEN) {
-    bridgeSocket.close();
-    bridgeSocket = null;
-    setBridgeStatus('Desconectado.', false);
-    return;
-  }
-  if (btn) btn.disabled = true;
-  setBridgeStatus('Conectando…', false);
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  const clearTimeoutIfAny = () => {
-    if (timeoutId != null) {
-      clearTimeout(timeoutId);
-      timeoutId = null;
-    }
-  };
-  try {
-    const ws = new WebSocket(BRIDGE_WS_URL);
-    ws.onopen = () => {
-      clearTimeoutIfAny();
-      setBridgeStatus('Conectado ao Cursor (MCP).', true);
-    };
-    ws.onclose = () => {
-      clearTimeoutIfAny();
-      bridgeSocket = null;
-      setBridgeStatus('Desconectado. Clique para reconectar.', false);
-    };
-    ws.onerror = () => {
-      clearTimeoutIfAny();
-      setBridgeStatus('Erro de conexão. O MCP está rodando na porta 8765?', false);
-    };
-    ws.onmessage = (event: MessageEvent) => {
-      try {
-        const data = JSON.parse(event.data as string);
-        if (data.id && (data.type === 'execute' || data.type === 'run_command')) {
-          if (data.type === 'execute') {
-            parent.postMessage({ pluginMessage: { type: 'bridge-execute', id: data.id, code: data.code } }, '*');
-          } else {
-            parent.postMessage({ pluginMessage: { type: 'bridge-run_command', id: data.id, command: data.command, scope: data.scope || 'current-page' } }, '*');
-          }
-        }
-      } catch (_) { /* ignore */ }
-    };
-    bridgeSocket = ws;
-    timeoutId = setTimeout(() => {
-      if (ws.readyState === WebSocket.CONNECTING) {
-        ws.close();
-        bridgeSocket = null;
-        setBridgeStatus('Não conectou. Inicie o MCP antes: no terminal, cd crialice-mcp && node dist/index.js (ou use o chat do Cursor para acionar o MCP).', false);
-      }
-      timeoutId = null;
-    }, CONNECT_TIMEOUT_MS);
-  } catch (e) {
-    setBridgeStatus('Erro: ' + (e instanceof Error ? e.message : String(e)), false);
+  if (bridgeConnected) {
+    parent.postMessage({ pluginMessage: { type: 'bridge-disconnect' } }, '*');
+  } else {
+    if (btn) btn.disabled = true;
+    setBridgeStatus('Conectando…', false);
+    parent.postMessage({ pluginMessage: { type: 'bridge-connect' } }, '*');
   }
 }
 
-document.getElementById('bridgeConnect')?.addEventListener('click', connectBridge);
+document.getElementById('bridgeConnect')?.addEventListener('click', onBridgeConnectClick);
 
 runBtn.addEventListener('click', () => {
   const command = commandSelect.value;
@@ -253,10 +205,7 @@ window.onmessage = (event: MessageEvent) => {
   if (msg.type === 'prototype-result' && msg.result) {
     renderPrototypeResult(msg.result);
   }
-  if (msg.type === 'bridge-result' && msg.id != null && bridgeSocket?.readyState === WebSocket.OPEN) {
-    bridgeSocket.send(JSON.stringify({ type: 'result', id: msg.id, result: msg.result }));
-  }
-  if (msg.type === 'bridge-error' && msg.id != null && bridgeSocket?.readyState === WebSocket.OPEN) {
-    bridgeSocket.send(JSON.stringify({ type: 'error', id: msg.id, message: msg.message }));
+  if (msg.type === 'bridge-status') {
+    setBridgeStatus(msg.text ?? 'Desconectado.', msg.connected === true);
   }
 };
