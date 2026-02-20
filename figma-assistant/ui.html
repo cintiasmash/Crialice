@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      font-size: 12px;
+      margin: 0;
+      padding: 0;
+      color: rgba(0,0,0,0.9);
+      background: #fff;
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid rgba(0,0,0,0.1);
+      padding: 0 12px;
+      gap: 0;
+    }
+    .tab {
+      padding: 10px 14px;
+      cursor: pointer;
+      font-weight: 500;
+      color: rgba(0,0,0,0.5);
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+    .tab:hover { color: rgba(0,0,0,0.8); }
+    .tab.active { color: #0d99ff; border-bottom-color: #0d99ff; }
+    .panel { display: none; padding: 12px; }
+    .panel.active { display: block; }
+    h2 {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: rgba(0,0,0,0.5);
+      margin: 0 0 8px 0;
+    }
+    section { margin-bottom: 16px; }
+    select, button {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 12px;
+      border: 1px solid rgba(0,0,0,0.2);
+      border-radius: 6px;
+      background: #fff;
+    }
+    select { cursor: pointer; }
+    button {
+      background: #0d99ff;
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    button:hover { background: #0b85de; }
+    button.secondary { background: #fff; color: #333; border: 1px solid rgba(0,0,0,0.2); }
+    button.secondary:hover { background: #f5f5f5; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .hint {
+      font-size: 11px;
+      color: rgba(0,0,0,0.5);
+      margin-top: 6px;
+    }
+    #result {
+      margin-top: 12px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      min-height: 20px;
+    }
+    #result.success { background: #e6f4ea; color: #137333; }
+    #result.error { background: #fce8e6; color: #c5221f; }
+    .history-list {
+      max-height: 220px;
+      overflow-y: auto;
+      border: 1px solid rgba(0,0,0,0.1);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 11px;
+    }
+    .history-item {
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(0,0,0,0.06);
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px;
+      align-items: start;
+    }
+    .history-item:last-child { border-bottom: none; }
+    .history-time { color: rgba(0,0,0,0.45); white-space: nowrap; }
+    .history-action { font-weight: 600; }
+    .history-details { grid-column: 2; color: rgba(0,0,0,0.7); }
+    .history-empty { color: rgba(0,0,0,0.45); padding: 12px; text-align: center; }
+    .diagnostic-box {
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid rgba(0,0,0,0.1);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 11px;
+      white-space: pre-wrap;
+      margin-bottom: 10px;
+    }
+    .diagnostic-summary { font-weight: 600; margin-bottom: 8px; }
+    .diagnostic-risks { color: #c5221f; margin-top: 8px; }
+    .spec-list, .checklist-list {
+      font-size: 11px;
+      margin-top: 8px;
+      padding-left: 16px;
+    }
+    .spec-list li, .checklist-list li { margin: 4px 0; }
+    .checkboxes { margin: 8px 0; font-size: 11px; }
+    .checkboxes label { display: block; margin: 4px 0; cursor: pointer; }
+    .checkboxes input { margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="tabs">
+    <div class="tab active" data-tab="commands">Comandos</div>
+    <div class="tab" data-tab="history">Histórico</div>
+    <div class="tab" data-tab="prototype">Protótipo</div>
+  </div>
+
+  <div id="panel-commands" class="panel active">
+    <section class="bridge-section">
+      <h2>Cursor (MCP)</h2>
+      <p class="hint" id="bridgeStatus">Desconectado. Primeiro inicie o MCP (veja instruções abaixo), depois clique em Conectar.</p>
+      <button type="button" id="bridgeConnect" class="secondary">Conectar ao Cursor</button>
+      <p class="hint" style="margin-top:8px; font-size:11px;">Para o botão funcionar: no terminal, <code>cd crialice-mcp && node dist/index.js</code> (ou use o chat do Cursor e peça &quot;status do Figma&quot; para o Cursor subir o MCP).</p>
+    </section>
+    <section>
+      <h2>Comando</h2>
+      <select id="command">
+        <option value="rename">Rename layers (/rename)</option>
+        <option value="tokens">Enforce tokens (/tokens)</option>
+        <option value="structure">Enforce structure (/structure)</option>
+        <option value="flows">Enforce flows (/flows)</option>
+        <option value="prototype">Enforce prototype (/prototype)</option>
+        <option value="replace-broken-tokens">Replace broken tokens</option>
+        <option value="global-token-change">Global token change</option>
+        <option value="create-layout">Create layout / frame</option>
+        <option value="adjust-autolayout">Adjust Auto Layout</option>
+      </select>
+    </section>
+    <section>
+      <h2>Escopo</h2>
+      <select id="scope">
+        <option value="selection">Selection only</option>
+        <option value="current-page">Current page</option>
+        <option value="entire-document">Entire document</option>
+      </select>
+      <p class="hint" id="scopeHint">Apply to selected nodes. If none, uses current page.</p>
+    </section>
+    <button id="run">Aplicar (aprovar)</button>
+    <p class="hint">Use Cmd+Z no Figma para desfazer. O que foi alterado aparece em Histórico.</p>
+    <div id="result"></div>
+  </div>
+
+  <div id="panel-history" class="panel">
+    <h2>O que foi alterado</h2>
+    <p class="hint">Lista das ações aplicadas nesta sessão. Para desfazer, use Cmd+Z no Figma.</p>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">Nenhuma alteração ainda.</div>
+    </div>
+  </div>
+
+  <div id="panel-prototype" class="panel">
+    <h2>1) Diagnóstico</h2>
+    <p class="hint">Analisa páginas, componentes, naming, Auto Layout e variantes antes de alterar.</p>
+    <select id="diagnosticScope">
+      <option value="current-page">Página atual</option>
+      <option value="entire-document">Documento inteiro</option>
+    </select>
+    <button id="runDiagnostic" class="secondary">Rodar diagnóstico</button>
+    <div class="diagnostic-box" id="diagnosticReport" style="display:none;"></div>
+
+    <h2>2) Aplicar melhorias de protótipo</h2>
+    <p class="hint">Marque o que criar. Tudo na section &quot;Prototype Components&quot;.</p>
+    <div class="checkboxes">
+      <label><input type="checkbox" id="optCollapse" checked> Collapse (abrir/fechar)</label>
+      <label><input type="checkbox" id="optAccordion"> Accordion (3 itens)</label>
+      <label><input type="checkbox" id="optModal"> Modal (overlay centro)</label>
+      <label><input type="checkbox" id="optDrawer"> Drawer (slide direita)</label>
+      <label><input type="checkbox" id="optCarousel"> Carousel (3 slides)</label>
+      <label><input type="checkbox" id="optFlowStart"> Definir flow start</label>
+    </div>
+    <select id="prototypeScope">
+      <option value="current-page">Página atual</option>
+      <option value="entire-document">Documento inteiro</option>
+    </select>
+    <button id="runPrototype">Aplicar melhorias</button>
+    <div id="prototypeResult" style="display:none; margin-top:10px;">
+      <div class="diagnostic-box" id="prototypeSpec"></div>
+      <p class="hint" style="margin-top:6px;">Checklist: <ul class="checklist-list" id="prototypeChecklist"></ul></p>
+    </div>
+  </div>
+
+  <script src="dist/ui.js"></script>
+</body>
+</html>

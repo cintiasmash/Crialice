@@ -1,0 +1,50 @@
+{
+  "name": "Crialice Assistant",
+  "id": "crialice-assistant-local",
+  "api": "1.0.0",
+  "editorType": ["figma"],
+  "main": "dist/code.js",
+  "ui": "ui.html",
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": [
+      "http://localhost",
+      "ws://localhost",
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://localhost:8080",
+      "ws://localhost:3000",
+      "ws://localhost:5173",
+      "ws://localhost:8080",
+      "http://localhost:8765",
+      "ws://localhost:8765"
+    ],
+    "reasoning": "Conexão com servidor local (dev: 3000, 5173, 8080; MCP bridge: 8765).",
+    "devAllowedDomains": [
+      "http://localhost",
+      "ws://localhost",
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://localhost:8080",
+      "ws://localhost:3000",
+      "ws://localhost:5173",
+      "ws://localhost:8080",
+      "http://localhost:8765",
+      "ws://localhost:8765"
+    ]
+  },
+  "menu": [
+    { "name": "Rename layers (/rename)", "command": "rename" },
+    { "name": "Enforce tokens (/tokens)", "command": "tokens" },
+    { "name": "Enforce structure (/structure)", "command": "structure" },
+    { "name": "Enforce flows (/flows)", "command": "flows" },
+    { "name": "Enforce prototype (/prototype)", "command": "prototype" },
+    { "separator": true },
+    { "name": "Replace broken tokens", "command": "replace-broken-tokens" },
+    { "name": "Global token change", "command": "global-token-change" },
+    { "name": "Create layout / frame", "command": "create-layout" },
+    { "name": "Adjust Auto Layout", "command": "adjust-autolayout" },
+    { "separator": true },
+    { "name": "Open Assistant", "command": "open-assistant" }
+  ]
+}

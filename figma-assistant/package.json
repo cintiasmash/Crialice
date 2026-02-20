@@ -1,0 +1,15 @@
+{
+  "name": "crialice-assistant",
+  "version": "1.0.0",
+  "description": "Figma plugin: token governance, naming, Auto Layout, structure, flows, prototype.",
+  "scripts": {
+    "build": "esbuild src/code.ts --bundle --format=iife --outfile=dist/code.js --target=es2015 && esbuild src/ui.ts --bundle --format=iife --outfile=dist/ui.js --target=es2015",
+    "build:check": "tsc --noEmit",
+    "watch": "esbuild src/code.ts src/ui.ts --bundle --format=iife --outdir=dist --target=es2015 --watch"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.100.0",
+    "esbuild": "^0.24.0",
+    "typescript": "~5.3.0"
+  }
+}
